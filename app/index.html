@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Jonathan Hays Running</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1020;
+      --panel: #121a2b;
+      --panel-2: #18233a;
+      --text: #e8eefc;
+      --muted: #9fb0d1;
+      --accent: #6ee7b7;
+      --border: #26324d;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Inter, system-ui, sans-serif; background: linear-gradient(180deg, #0a0f1d, #10182a); color: var(--text); }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 32px 20px 60px; }
+    h1 { margin: 0 0 8px; font-size: 2rem; }
+    .sub { color: var(--muted); margin-bottom: 24px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .card { background: rgba(18,26,43,.9); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+    .label { color: var(--muted); font-size: .9rem; margin-bottom: 6px; }
+    .value { font-size: 1.6rem; font-weight: 700; }
+    .controls { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0 20px; }
+    input { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; min-width: 240px; }
+    table { width: 100%; border-collapse: collapse; background: rgba(18,26,43,.85); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+    th, td { padding: 12px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 600; font-size: .9rem; background: rgba(24,35,58,.8); position: sticky; top: 0; }
+    tbody tr { cursor: pointer; }
+    tr:hover td { background: rgba(255,255,255,.02); }
+    .month-row td { background: rgba(37,99,235,.14); color: var(--text); font-weight: 700; border-top: 1px solid var(--border); }
+    .arrow { color: var(--accent); font-weight: 700; width: 24px; }
+    .source-pill { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+    .source-garmin { background: rgba(37,99,235,.18); color: #93c5fd; }
+    .source-mapmyrun { background: rgba(239,68,68,.18); color: #fca5a5; }
+    .muted { color: var(--muted); }
+    .table-wrap { overflow: auto; border-radius: 14px; }
+    a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <p><a href="https://jonathanhays.ai/">← Back</a></p>
+    <h1>Jonathan Hays Running</h1>
+    <div class="sub">Private running dashboard sourced from Garmin Connect. First pass: every recorded run.</div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="controls">
+      <input id="search" type="search" placeholder="Filter by run name or location" />
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th></th>
+            <th>Date</th>
+            <th>Name</th>
+            <th>Source</th>
+            <th>Location</th>
+            <th>Distance</th>
+            <th>Duration</th>
+            <th>Pace</th>
+            <th>Avg HR</th>
+            <th>Gain</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const fmtNum = (n, digits = 0) => new Intl.NumberFormat('en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(n);
+
+    function renderStats(runs) {
+      const totalMiles = runs.reduce((s, r) => s + (r.distance_mi || 0), 0);
+      const longestRun = runs.reduce((best, r) => !best || (r.distance_mi || 0) > (best.distance_mi || 0) ? r : best, null);
+      const averageRun = runs.length ? totalMiles / runs.length : 0;
+      const cards = [
+        ['Runs', fmtNum(runs.length)],
+        ['Miles', fmtNum(totalMiles, 1)],
+        ['Longest run', longestRun ? `${fmtNum(longestRun.distance_mi || 0, 2)} mi` : ''],
+        ['Average run', `${fmtNum(averageRun, 2)} mi`],
+        ['Latest run', runs[0]?.date?.slice(0, 10) || ''],
+      ];
+      document.getElementById('stats').innerHTML = cards.map(([label, value]) => `
+        <div class="card"><div class="label">${label}</div><div class="value">${value}</div></div>
+      `).join('');
+    }
+
+    function renderRows(runs) {
+      let currentMonth = null;
+      const monthTotals = runs.reduce((acc, r) => {
+        const key = (r.date || '').slice(0, 7);
+        if (!key) return acc;
+        acc[key] = (acc[key] || 0) + (r.distance_mi || 0);
+        return acc;
+      }, {});
+      const html = [];
+      for (const r of runs) {
+        const monthKey = (r.date || '').slice(0, 7);
+        if (monthKey && monthKey !== currentMonth) {
+          currentMonth = monthKey;
+          const label = new Date(`${monthKey}-01T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+          html.push(`<tr class="month-row"><td colspan="10">${label} • ${fmtNum(monthTotals[monthKey] || 0, 2)} mi</td></tr>`);
+        }
+        html.push(`
+          <tr data-href="./run.html?id=${r.id}">
+            <td class="arrow">▸</td>
+            <td>${r.date || ''}</td>
+            <td>${r.name || ''}</td>
+            <td><span class="source-pill source-${r.source || 'garmin'}">${r.source || 'garmin'}</span></td>
+            <td class="muted">${r.location || ''}</td>
+            <td>${fmtNum(r.distance_mi || 0, 2)} mi</td>
+            <td>${r.duration_hms || ''}</td>
+            <td>${r.pace_min_per_mi || r.pace_min_per_km || ''}</td>
+            <td>${r.avg_hr ? fmtNum(r.avg_hr) : ''}</td>
+            <td>${fmtNum(r.elevation_gain_m || 0)} m</td>
+          </tr>
+        `);
+      }
+      document.getElementById('rows').innerHTML = html.join('');
+      document.querySelectorAll('#rows tr[data-href]').forEach(row => {
+        row.addEventListener('click', () => {
+          const href = row.dataset.href;
+          if (href) window.location.href = href;
+        });
+      });
+    }
+
+    async function main() {
+      const res = await fetch('./runs-data.json');
+      const runs = await res.json();
+      let filtered = runs;
+      renderStats(filtered);
+      renderRows(filtered);
+
+      document.getElementById('search').addEventListener('input', (e) => {
+        const q = e.target.value.trim().toLowerCase();
+        filtered = runs.filter(r => !q || `${r.name} ${r.location}`.toLowerCase().includes(q));
+        renderStats(filtered);
+        renderRows(filtered);
+      });
+    }
+
+    main();
+  </script>
+</body>
+</html>
