@@ -20,10 +20,16 @@
     .wrap { max-width: 1100px; margin: 0 auto; padding: 32px 20px 60px; }
     h1 { margin: 0 0 8px; font-size: 2rem; }
     .sub { color: var(--muted); margin-bottom: 24px; }
-    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
-    .card { background: rgba(18,26,43,.9); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
-    .label { color: var(--muted); font-size: .9rem; margin-bottom: 6px; }
-    .value { font-size: 1.6rem; font-weight: 700; }
+    .stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .card { background: rgba(18,26,43,.9); border: 1px solid var(--border); border-radius: 14px; padding: 14px; min-width: 0; }
+    .label { color: var(--muted); font-size: .85rem; margin-bottom: 6px; }
+    .value { font-size: 1.35rem; font-weight: 700; }
+    .split-value { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; font-size: .95rem; overflow: hidden; line-height: 1.2; }
+    .split-item { white-space: nowrap; }
+    .split-item strong { font-size: .95rem; }
+    @media (max-width: 980px) {
+      .stats { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+    }
     .controls { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0 20px; }
     input { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; min-width: 240px; }
     table { width: 100%; border-collapse: collapse; background: rgba(18,26,43,.85); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
@@ -72,7 +78,7 @@
         <tbody id="rows"></tbody>
       </table>
     </div>
-  </div>
+  <p><a href="https://github.com/realcheesebot/running-dashboard">GitHub repo</a></p>
 
   <script>
     const fmtNum = (n, digits = 0) => new Intl.NumberFormat('en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(n);
@@ -81,12 +87,27 @@
       const totalMiles = runs.reduce((s, r) => s + (r.distance_mi || 0), 0);
       const longestRun = runs.reduce((best, r) => !best || (r.distance_mi || 0) > (best.distance_mi || 0) ? r : best, null);
       const averageRun = runs.length ? totalMiles / runs.length : 0;
+      const now = new Date();
+      const milesInLastDays = (days) => runs.reduce((sum, r) => {
+        if (!r.date) return sum;
+        const runDate = new Date(r.date);
+        if (Number.isNaN(runDate.getTime())) return sum;
+        const diffDays = (now - runDate) / (1000 * 60 * 60 * 24);
+        return diffDays >= 0 && diffDays <= days ? sum + (r.distance_mi || 0) : sum;
+      }, 0);
+      const recentSummary = `
+        <div class="split-value">
+          <span class="split-item"><strong>7d</strong> ${fmtNum(milesInLastDays(7), 1)} mi</span>
+          <span class="split-item"><strong>30d</strong> ${fmtNum(milesInLastDays(30), 1)} mi</span>
+        </div>
+      `;
       const cards = [
         ['Runs', fmtNum(runs.length)],
         ['Miles', fmtNum(totalMiles, 1)],
         ['Longest run', longestRun ? `${fmtNum(longestRun.distance_mi || 0, 2)} mi` : ''],
         ['Average run', `${fmtNum(averageRun, 2)} mi`],
         ['Latest run', runs[0]?.date?.slice(0, 10) || ''],
+        ['Recent distance', recentSummary],
       ];
       document.getElementById('stats').innerHTML = cards.map(([label, value]) => `
         <div class="card"><div class="label">${label}</div><div class="value">${value}</div></div>
